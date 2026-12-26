@@ -10,12 +10,22 @@ def limpiar_viajes(ruta):
     No borra viajes raros: los marca con columnas booleanas para poder
     contar cuantos se descartan y por que (apartado de calidad de datos).
     """
-    v = pd.read_csv(ruta, sep=";")
+    v = pd.read_csv(ruta, sep=";", low_memory=False)
     v = v.dropna(how="all")
+    v = v.drop(columns=["idTrip"], errors="ignore")  # solo algunos meses de 2022 la traen
     n_filas = len(v)
 
     v = v.drop_duplicates().reset_index(drop=True)
     n_duplicados = n_filas - len(v)
+
+    # Columnas de estacion y anclaje: algunos meses mezclan numeros y texto.
+    # Se convierten a numero y se cuenta cuantos valores no eran numericos.
+    n_no_numericos = 0
+    for c in ["station_unlock", "dock_unlock", "station_lock", "dock_lock"]:
+        original = v[c]
+        convertido = pd.to_numeric(original, errors="coerce")
+        n_no_numericos += int((convertido.isna() & original.notna()).sum())
+        v[c] = convertido
 
     # Tipos
     for c in ["fecha", "unlock_date", "lock_date"]:
@@ -52,6 +62,7 @@ def limpiar_viajes(ruta):
         "microviajes": int(v["microviaje"].sum()),
         "viajes_largos": int(v["viaje_largo"].sum()),
         "desfase_fechas": int(v["desfase"].sum()),
+        "estacion_no_numerica": n_no_numericos,
         "sin_estacion_origen": int(v["sin_estacion_origen"].sum()),
         "sin_estacion_destino": int(v["sin_estacion_destino"].sum()),
         "viajes_validos": int(v["viaje_valido"].sum()),
